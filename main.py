@@ -16,6 +16,10 @@ def main():
     width = 696.0
     height = 1288.0
 
+    # Min and max panel size (based on your target 3D printer - mine was a Bambu H2D)
+    min_panel_size = 200.0
+    max_panel_size = 300.0
+
     # Allow command line arguments to override width and height
     # Super crude, sorry.
     if len(sys.argv) > 1:
@@ -38,16 +42,7 @@ def main():
 
     panel_margin_to_frame = 15.0
 
-    min_panel_size = 200.0
-    max_panel_size = 300.0
-
-    panel_internal_margin = 10.0
     panel_base_thickness = 1.6
-    panel_wall_thickness = 1.6
-    panel_top_joiner_thickness = 3.2
-    panel_total_height = existing_frame_depth - panel_top_joiner_thickness
-
-    panel_connector_allowance = 1.0
 
     connector_extra_height = 2.8 # 7 layers x 0.4mm
 
@@ -148,13 +143,9 @@ def main():
         # Get the edge at the maximum Z position (top edge along Y axis)
         corner_edge = side_edges[-1]
 
-        # Create a plane on the side face
-        side_plane = Plane(side_face)
-
         # Position the sketch at the start of the edge
         # The sketch needs to be positioned and oriented correctly
         edge_start = corner_edge @ 0  # Get position at start of edge (0%)
-        edge_direction = corner_edge % 0  # Get tangent direction at start
 
         # Mirror the sketch on the X axis to flip it
         mirrored_sketch = clip_profile_sketch.mirror(Plane.YZ)

@@ -2,6 +2,9 @@ def calculate_optimal_panel_size(area_width, area_height, min_size, max_size, st
     """
     Calculate the optimal square panel size to fill a rectangular area.
 
+    This uses a very simple iterative algorithm; but it's efficient enough
+    for our purposes.
+
     Args:
         area_width: Available width in mm
         area_height: Available height in mm

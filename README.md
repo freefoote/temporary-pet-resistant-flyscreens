@@ -10,7 +10,7 @@ To get set up, have [uv](https://docs.astral.sh/uv/) installed and then:
 
 ```console
 uv sync
-uv run python -m ocp_vscode # For interactively viewing the result
+uv run python -m ocp_vscode # For interactively viewing the result at http://127.0.0.1:3939/viewer
 uv run main.py
 ```
 
@@ -21,6 +21,12 @@ You'll shortly see a preview of the flyscreen assembly. Additionally, a STEP fil
 The scripts just build the panel and connector geometry, already split up into 3D print sized pieces.
 
 An earlier version attempted to add decorations to the panels - but it turns out this was much easier to accomplish in the slicer, and given that each panel is the same, you're only prepping it once. So ultimately we decided to leave it out of the code! See [applying patterns](#applying-patterns) below for how to do this.
+
+## 3D Printing
+
+The intent is for these to be printed in PETG using a 0.8mm nozzle. This has been chosen for both speed and strength. The geometry is calculated based on 0.8mm widths and 0.4mm layer heights, and outputs as exact multiples of this to match.
+
+The flyscreen panels are 4 layers high. It's intended that you pause the print after 2 layers, lay over a small section of flyscreen, and then resume printing. This embeds the flyscreen into the print - it's rather stronger than I anticipated, and some very cheap fibreglass flyscreen works great for this.
 
 ## Project Overview
 
@@ -58,7 +64,7 @@ Use the [Voronoi editor](https://voronoi-editor.web.app/):
 
 - Set _view width_ and _view height_ to a square value (e.g. 480 — it's a vector so the exact value is arbitrary).
 - Set _seeds_ to the number of holes you'd like. 10 is minimal and strong; 30 is denser with roughly twice the filament usage.
-- Export as SVG and place it in `patterns/`.
+- Export as SVG.
 
 ## Technical Details for LLMs & Developers
 
