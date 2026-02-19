@@ -1,17 +1,15 @@
 from build123d import *
 from clip_profile import clip_profile_half
-from ocp_vscode import *
 
-# --- Helper Functions ---
+# --- Private slot-negative helpers ---
+# These create solid geometry matching the parts that plug INTO a connector,
+# used as boolean subtractions to cut the receiver slots out of the connector block.
 
-def get_profile_height():
-    profile_sketch = clip_profile_half()
-    profile_bbox = profile_sketch.bounding_box()
-    return profile_bbox.max.Y
-
-def create_mock_panel(size=50.0, thickness=2.0, clips=['top', 'bottom', 'left', 'right']):
+def _panel_slot_negative(size=50.0, thickness=2.0, clips=['top', 'bottom', 'left', 'right']):
     """
-    Creates a mock panel centered at (0,0) with clips on specified sides.
+    Creates the negative (mating) shape of a panel centered at (0,0).
+    Used to subtract receiver slots from connector blocks.
+    clips: which edges carry the clip profile.
     """
     profile_sketch = clip_profile_half()
 
@@ -54,9 +52,10 @@ def create_mock_panel(size=50.0, thickness=2.0, clips=['top', 'bottom', 'left', 
 
     return panel.part
 
-def create_mock_joiner(length=50.0, width=20.0, thickness=2.0, side='top'):
+def _joiner_slot_negative(length=50.0, width=20.0, thickness=2.0, side='top'):
     """
-    Creates a mock joiner piece.
+    Creates the negative (mating) shape of a joiner piece.
+    Used to subtract receiver slots from connector blocks.
     side='top': Joiner is at Y > 0, clip on bottom edge (facing -Y).
     side='left': Joiner is at X < 0, clip on right edge (facing +X).
     """
@@ -69,9 +68,6 @@ def create_mock_joiner(length=50.0, width=20.0, thickness=2.0, side='top'):
 
         if side == 'top':
             # Clip on bottom edge (min Y), facing -Y (towards panels)
-            # Logic from joiner_calculator.py (Top Edge Segments)
-            # "Rotate 90 X, then 90 Z"
-
             bottom_face = joiner.faces().sort_by(Axis.Y)[0]
             bottom_edge = bottom_face.edges().filter_by(GeomType.LINE).sort_by(Axis.Z)[-1]
 
@@ -86,10 +82,6 @@ def create_mock_joiner(length=50.0, width=20.0, thickness=2.0, side='top'):
 
         elif side == 'left':
             # Clip on right edge (max X), facing +X (towards panels)
-            # Logic from joiner_calculator.py (Left Edge Segments)
-            # "Rotate 90 X, no Z rotation needed" (Wait, code says: "Rotate 90° around X, no Z rotation needed")
-            # And "mirrored_clip = clip_profile_sketch.mirror(Plane.YZ)"
-
             right_face = joiner.faces().sort_by(Axis.X)[-1]
             right_edge = right_face.edges().filter_by(GeomType.LINE).sort_by(Axis.Z)[-1]
 
@@ -105,6 +97,13 @@ def create_mock_joiner(length=50.0, width=20.0, thickness=2.0, side='top'):
 
     return joiner.part
 
+# --- Helper ---
+
+def _get_profile_height():
+    profile_sketch = clip_profile_half()
+    profile_bbox = profile_sketch.bounding_box()
+    return profile_bbox.max.Y
+
 # --- Connector Generators ---
 
 def create_three_way_connector(
@@ -117,7 +116,7 @@ def create_three_way_connector(
     """
     Creates a 3-way connector (T-junction: 2 panels, 1 joiner).
     """
-    profile_height = get_profile_height()
+    profile_height = _get_profile_height()
     start_z = panel_base_thickness
     end_z = panel_base_thickness + profile_height + connector_extra_height
     block_height = end_z - start_z
@@ -128,19 +127,19 @@ def create_three_way_connector(
     # Positioned so its bottom edge is at Y=0
     joiner_width = 20.0
     joiner_length = connector_length + 10.0
-    joiner = create_mock_joiner(length=joiner_length, width=joiner_width, thickness=panel_base_thickness, side='top')
+    joiner = _joiner_slot_negative(length=joiner_length, width=joiner_width, thickness=panel_base_thickness, side='top')
     # Move to position: Center Y at joiner_width/2
     negatives.append(joiner.moved(Location((0, joiner_width/2))))
 
     # 2. Panel Left (X < 0, Y < 0)
     # Positioned so Top-Right corner is at (0,0)
     panel_size = 50.0
-    panel_left = create_mock_panel(size=panel_size, thickness=panel_base_thickness, clips=['top', 'right'])
+    panel_left = _panel_slot_negative(size=panel_size, thickness=panel_base_thickness, clips=['top', 'right'])
     negatives.append(panel_left.moved(Location((-panel_size/2, -panel_size/2))))
 
     # 3. Panel Right (X > 0, Y < 0)
     # Positioned so Top-Left corner is at (0,0)
-    panel_right = create_mock_panel(size=panel_size, thickness=panel_base_thickness, clips=['top', 'left'])
+    panel_right = _panel_slot_negative(size=panel_size, thickness=panel_base_thickness, clips=['top', 'left'])
     negatives.append(panel_right.moved(Location((panel_size/2, -panel_size/2))))
 
     # Create Connector Block
@@ -159,15 +158,15 @@ def create_three_way_connector(
 
 def create_four_way_connector(
     panel_base_thickness=2.0,
-    connector_size=40.0, # Square connector for 4-way? Or cross? Let's assume square/cross.
-    connector_width=9.6, # Width of the arms
+    connector_size=40.0,
+    connector_width=9.6,
     connector_extra_height=3.0,
     export_file=None
 ):
     """
     Creates a 4-way connector (Intersection of 4 panels).
     """
-    profile_height = get_profile_height()
+    profile_height = _get_profile_height()
     start_z = panel_base_thickness
     end_z = panel_base_thickness + profile_height + connector_extra_height
     block_height = end_z - start_z
@@ -176,19 +175,19 @@ def create_four_way_connector(
     panel_size = 50.0
 
     # 1. Top-Left Panel (X < 0, Y > 0) -> Clips: Bottom, Right
-    panel_tl = create_mock_panel(size=panel_size, thickness=panel_base_thickness, clips=['bottom', 'right'])
+    panel_tl = _panel_slot_negative(size=panel_size, thickness=panel_base_thickness, clips=['bottom', 'right'])
     negatives.append(panel_tl.moved(Location((-panel_size/2, panel_size/2))))
 
     # 2. Top-Right Panel (X > 0, Y > 0) -> Clips: Bottom, Left
-    panel_tr = create_mock_panel(size=panel_size, thickness=panel_base_thickness, clips=['bottom', 'left'])
+    panel_tr = _panel_slot_negative(size=panel_size, thickness=panel_base_thickness, clips=['bottom', 'left'])
     negatives.append(panel_tr.moved(Location((panel_size/2, panel_size/2))))
 
     # 3. Bottom-Left Panel (X < 0, Y < 0) -> Clips: Top, Right
-    panel_bl = create_mock_panel(size=panel_size, thickness=panel_base_thickness, clips=['top', 'right'])
+    panel_bl = _panel_slot_negative(size=panel_size, thickness=panel_base_thickness, clips=['top', 'right'])
     negatives.append(panel_bl.moved(Location((-panel_size/2, -panel_size/2))))
 
     # 4. Bottom-Right Panel (X > 0, Y < 0) -> Clips: Top, Left
-    panel_br = create_mock_panel(size=panel_size, thickness=panel_base_thickness, clips=['top', 'left'])
+    panel_br = _panel_slot_negative(size=panel_size, thickness=panel_base_thickness, clips=['top', 'left'])
     negatives.append(panel_br.moved(Location((panel_size/2, -panel_size/2))))
 
     # Create Connector Block (Cross shape)
@@ -209,19 +208,19 @@ def create_four_way_connector(
 
 def create_two_way_connector(
     panel_base_thickness=2.0,
-    connector_length=40.0, # Length of arms
+    connector_length=40.0,
     connector_width=9.6,
     connector_extra_height=3.0,
     export_file=None
 ):
     """
     Creates a 2-way connector (Corner: 1 Panel, 2 Joiners).
-    Let's assume Top-Left Corner of the frame.
+    Oriented as Top-Left Corner of the frame:
     - Top Joiner (Y > 0)
     - Left Joiner (X < 0)
     - Panel (Bottom-Right quadrant relative to corner)
     """
-    profile_height = get_profile_height()
+    profile_height = _get_profile_height()
     start_z = panel_base_thickness
     end_z = panel_base_thickness + profile_height + connector_extra_height
     block_height = end_z - start_z
@@ -231,71 +230,22 @@ def create_two_way_connector(
     # 1. Top Joiner (Y > 0)
     joiner_width = 20.0
     joiner_length = connector_length + 10.0
-    joiner_top = create_mock_joiner(length=joiner_length, width=joiner_width, thickness=panel_base_thickness, side='top')
-    # Position: Center Y at joiner_width/2. Center X at joiner_length/2 (extending right from corner)
-    # Wait, Top-Left corner.
-    # Top Joiner extends Right. Left Joiner extends Down.
-    # Corner is at (0,0).
+    joiner_top = _joiner_slot_negative(length=joiner_length, width=joiner_width, thickness=panel_base_thickness, side='top')
     # Top Joiner: Starts at X=0, goes Right. Y > 0.
-    # Left Joiner: Starts at Y=0, goes Down. X < 0.
-
-    # Top Joiner Mock: Centered at (0,0).
-    # We want it to start at X=0 and go Right.
-    # So shift X by joiner_length/2.
-    # Shift Y by joiner_width/2.
+    # Shift X by joiner_length/2. Shift Y by joiner_width/2.
     negatives.append(joiner_top.moved(Location((joiner_length/2, joiner_width/2))))
 
     # 2. Left Joiner (X < 0)
-    # Left Joiner Mock: Centered at (0,0).
-    # We want it to start at Y=0 and go Down.
-    # So shift Y by -joiner_length/2.
-    # Shift X by -joiner_width/2.
-    # Note: create_mock_joiner(side='left') creates a horizontal piece?
-    # No, `Rectangle(length, width)`.
-    # If side='left', it puts clip on Right Edge (Max X).
-    # If we want a Vertical joiner, we should rotate the mock joiner 90 degrees.
-    # Or create a specific vertical mock joiner.
-    # Let's rotate the 'left' joiner mock.
-    # `create_mock_joiner` creates a horizontal rectangle.
-    # If we rotate it 90 deg, Length becomes Height. Width becomes Width.
-    # Clip on Right Edge (Max X) becomes Clip on Bottom Edge (Min Y)? No.
-    # Rotate 90 Z: X -> Y. Y -> -X.
-    # Right Edge (+X) -> Top Edge (+Y).
-    # We want Left Joiner (Vertical). Inside edge is Right (+X).
-    # So we need a clip on +X.
-    # If we take the mock joiner (Horizontal, clip on +X) and rotate it?
-    # No, if it's horizontal, clip on +X is the short edge.
-    # `create_mock_joiner` puts clip on the LONG edge for 'top'.
-    # For 'left', I implemented: `right_face = joiner.faces().sort_by(Axis.X)[-1]` (Short edge if length > width).
-    # Wait, `Rectangle(length, width)`. Length is X. Width is Y.
-    # Usually Length > Width.
-    # So 'top' puts clip on Bottom Edge (Long).
-    # 'left' puts clip on Right Edge (Short).
-    # This seems wrong for a "Left Joiner" which is a long vertical piece.
-    # A Left Joiner is Vertical. Its "Inside" is the Right edge (Long edge).
-
-    # Let's fix `create_mock_joiner` to handle orientation better or just rotate the result.
-    # Actually, let's just make a specific "Vertical Joiner" mock.
-
-    joiner_vert = create_mock_joiner(length=joiner_length, width=joiner_width, thickness=panel_base_thickness, side='top')
-    # This has clip on Bottom Edge (-Y).
-    # We want Left Joiner. Vertical. Inside is Right (+X).
-    # If we rotate this 90 degrees Z.
-    # Bottom Edge (-Y) -> Right Edge (+X).
-    # This is exactly what we want!
-    # So we take a 'top' joiner and rotate it 90 degrees.
-
-    # Position:
-    # Starts at Y=0, goes Down.
-    # So Center Y is -joiner_length/2.
-    # Center X is -joiner_width/2.
+    # Take a 'top' joiner and rotate it 90 degrees to make it vertical.
+    # Bottom Edge (-Y) -> Right Edge (+X): exactly the inside edge of the left joiner.
+    joiner_vert = _joiner_slot_negative(length=joiner_length, width=joiner_width, thickness=panel_base_thickness, side='top')
+    # Position: Starts at Y=0, goes Down. Center Y is -joiner_length/2. Center X is -joiner_width/2.
     negatives.append(joiner_vert.rotate(Axis.Z, 90).moved(Location((-joiner_width/2, -joiner_length/2))))
 
     # 3. Panel (Bottom-Right quadrant)
-    # X > 0, Y < 0.
-    # Clips on Top and Left.
+    # X > 0, Y < 0. Clips on Top and Left.
     panel_size = 50.0
-    panel = create_mock_panel(size=panel_size, thickness=panel_base_thickness, clips=['top', 'left'])
+    panel = _panel_slot_negative(size=panel_size, thickness=panel_base_thickness, clips=['top', 'left'])
     negatives.append(panel.moved(Location((panel_size/2, -panel_size/2))))
 
     # Create Connector Block (L shape)
@@ -316,11 +266,12 @@ def create_two_way_connector(
 
     return connector.part
 
+
 if __name__ == "__main__":
+    from ocp_vscode import show_all
     print("Generating connectors...")
     c3 = create_three_way_connector(export_file="connector_3way.step")
     c4 = create_four_way_connector(export_file="connector_4way.step")
     c2 = create_two_way_connector(export_file="connector_2way.step")
     print("Done.")
-
     show_all()

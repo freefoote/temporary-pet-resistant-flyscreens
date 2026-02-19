@@ -1,5 +1,4 @@
 from build123d import *
-from ocp_vscode import *
 
 def clip_profile_half():
 
